@@ -285,12 +285,11 @@ export default function CRM({ initial }: { initial: Workspace }) {
       ))}
     </div>
   );
+  const blocked = !canOpen(page);
+  if (blocked) setPage("Dashboard");
   useEffect(() => {
-    if (!canOpen(page)) {
-      setPage("Dashboard");
-      window.location.hash = "dashboard";
-    }
-  });
+    if (blocked) window.location.hash = "dashboard";
+  }, [blocked]);
   return (
     <CRMContext.Provider
       value={{

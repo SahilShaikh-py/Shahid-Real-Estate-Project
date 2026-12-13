@@ -24,7 +24,11 @@ export default function BusinessProfilePage() {
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const scores = [b.name, b.legalName, b.phone, b.whatsapp, b.email, b.address, b.city, b.serviceAreas, b.primaryFocus, b.hours, b.about].filter((v) => String(v || "").trim().length > 1).length / 11 * 100;
   const webhook = `${origin}/api/incoming/whatsapp`;
-  useEffect(() => setCompleted(false), [b.whatsappStatus, b.name]);
+  const [seenKey, setSeenKey] = useState(`${b.whatsappStatus}|${b.name}`);
+  if (seenKey !== `${b.whatsappStatus}|${b.name}`) {
+    setSeenKey(`${b.whatsappStatus}|${b.name}`);
+    setCompleted(false);
+  }
   const copy = async (text: string, key: string) => {
     try { await navigator.clipboard.writeText(text); setCopied(key); notify("Copied to clipboard"); setTimeout(() => setCopied(""), 1800); }
     catch { notify("Select and copy the value shown."); }

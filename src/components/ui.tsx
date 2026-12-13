@@ -193,7 +193,9 @@ export function Modal({
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     const old = document.body.style.overflow;

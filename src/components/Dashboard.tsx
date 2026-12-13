@@ -313,7 +313,6 @@ function Sources({ leads }: { leads: Lead[] }) {
   );
   const other = leads.length - share.reduce((n, s) => n + s.count, 0);
   if (other) share.push({ source: "Other", count: other, color: "#91a5b8" });
-  let offset = 0;
   const circumference = Math.PI * 2 * 57;
   return (
     <section className="panel sources-panel">
@@ -345,10 +344,9 @@ function Sources({ leads }: { leads: Lead[] }) {
             stroke="#ecf1ee"
             strokeWidth="21"
           />
-          {share.map((s) => {
+          {share.map((s, i) => {
             const len = (s.count / Math.max(1, leads.length)) * circumference;
-            const off = offset;
-            offset += len;
+            const off = share.slice(0, i).reduce((a, x) => a + (x.count / Math.max(1, leads.length)) * circumference, 0);
             return s.count > 0 ? (
               <circle
                 key={s.source}
