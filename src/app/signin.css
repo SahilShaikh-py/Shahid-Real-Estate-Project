@@ -1,0 +1,116 @@
+.signin-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  background: #f1f5ef;
+}
+.signin-card {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  max-width: 860px;
+  width: 100%;
+  background: #fff;
+  border: 1px solid #dce5d9;
+  border-radius: 17px;
+  overflow: hidden;
+  box-shadow: 0 8px 42px #2447270c;
+}
+.signin-image {
+  position: relative;
+  min-height: 510px;
+  background: #314b37;
+}
+.signin-image > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.signin-image:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 30%, #153821c9);
+}
+.signin-image > div {
+  position: absolute;
+  z-index: 1;
+  bottom: 30px;
+  left: 28px;
+  color: white;
+}
+.signin-image span {
+  font-size: 9px;
+  letter-spacing: 1.7px;
+  font-weight: 600;
+}
+.signin-image h2 {
+  font-size: 32px;
+  line-height: 1.15;
+  letter-spacing: -1px;
+  margin-top: 10px;
+  font-weight: 580;
+}
+.signin-form {
+  padding: 28px 30px;
+}
+.signin-form .brand {
+  padding: 0;
+  min-height: 40px;
+  margin-bottom: 32px;
+}
+.signin-form .brand span {
+  font-size: 24px;
+}
+.signin-form .large-icon {
+  width: 35px;
+  height: 35px;
+  border-radius: 9px;
+}
+.signin-form h1 {
+  font-size: 27px;
+  letter-spacing: -1px;
+  margin: 12px 0 4px;
+}
+.signin-form > p {
+  font-size: 12px;
+  color: #7c8b7e;
+}
+.signin-form form {
+  margin-top: 22px;
+  display: grid;
+  gap: 15px;
+}
+.signin-form form .btn {
+  margin-top: 2px;
+}
+.signin-form > .form-tip {
+  margin-top: 24px;
+}
+.signin-form > small {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 9.5px;
+  color: #8c9b8e;
+  margin-top: 19px;
+}
+@media (max-width: 640px) {
+  .signin-page {
+    padding: 18px;
+  }
+  .signin-card {
+    display: block;
+    max-width: 420px;
+  }
+  .signin-image {
+    display: none;
+  }
+  .signin-form {
+    padding: 25px;
+  }
+  .signin-form .brand {
+    margin-bottom: 25px;
+  }
+}
