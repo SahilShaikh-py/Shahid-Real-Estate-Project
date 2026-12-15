@@ -1,7 +1,7 @@
 import { db } from "@/db";
 import { activities, leads, members, properties, settings } from "@/db/schema";
-import { getBusiness, linkClientForLead, nextOwner } from "./business";
 import { and, asc, eq, ne } from "drizzle-orm";
+import { getBusiness, linkClientForLead, nextOwner } from "./business";
 import { DAY, due, matches, money, type Lead } from "./model";
 import { ensureWorkspace } from "./workspace";
 
@@ -110,13 +110,11 @@ export async function receiveReply(
       .update(leads)
       .set({ consent: false, lastInboundAt: stamp })
       .where(eq(leads.id, lead.id));
-    await db
-      .insert(activities)
-      .values({
-        leadId: lead.id,
-        kind: "event",
-        body: "Contact opted out. Automated follow-ups are disabled for this lead.",
-      });
+    await db.insert(activities).values({
+      leadId: lead.id,
+      kind: "event",
+      body: "Contact opted out. Automated follow-ups are disabled for this lead.",
+    });
     return "Opt-out saved";
   }
   const updates: Partial<Lead> = {
@@ -248,17 +246,35 @@ export async function capture(input: {
   await ensureWorkspace();
   const profile = await getBusiness();
   const owner = input.memberId
-    ? (await db.select().from(members).where(eq(members.id, input.memberId)).limit(1))[0]
+    ? (
+        await db
+          .select()
+          .from(members)
+          .where(eq(members.id, input.memberId))
+          .limit(1)
+      )[0]
     : await nextOwner(input.location || "");
-  const [placeholder] = await db.select({ id: members.id }).from(members).orderBy(asc(members.id)).limit(1);
+  const [placeholder] = await db
+    .select({ id: members.id })
+    .from(members)
+    .orderBy(asc(members.id))
+    .limit(1);
   const memberId = owner?.id || placeholder?.id;
   if (!memberId) return null;
   const phone = (input.phone || "").replace(/[^+\d]/g, "").slice(0, 20);
   const email = (input.email || "").slice(0, 250);
   const master = await linkClientForLead({
-    name: input.name, email, phone, source: input.source, consent: input.consent,
-    ownerId: owner?.id ?? memberId, location: input.location, budget: input.budget,
-    beds: input.beds, area: input.area, demo: input.demo,
+    name: input.name,
+    email,
+    phone,
+    source: input.source,
+    consent: input.consent,
+    ownerId: owner?.id ?? memberId,
+    location: input.location,
+    budget: input.budget,
+    beds: input.beds,
+    area: input.area,
+    demo: input.demo,
   });
   const [lead] = await db
     .insert(leads)
@@ -274,18 +290,19 @@ export async function capture(input: {
     .onConflictDoNothing()
     .returning();
   if (!lead) return null;
-  await db
-    .insert(activities)
-    .values({
-      leadId: lead.id,
-      kind: "event",
-      body: `Lead captured from ${input.source}. Matched to master client #${master?.id ?? "new"}.`,
-    });
+  await db.insert(activities).values({
+    leadId: lead.id,
+    kind: "event",
+    body: `Lead captured from ${input.source}. Matched to master client #${master?.id ?? "new"}.`,
+  });
   const [prefs] = await db.select().from(settings).limit(1);
   if (prefs.qualify && lead.consent && lead.phone)
     await sendWhatsApp(
       lead,
-      (profile?.whatsappWelcome ? profile.whatsappWelcome.replaceAll("{name}", lead.name.split(" ")[0]) : `Hi ${lead.name.split(" ")[0]}, thanks for your property enquiry at ${profile?.name || "our agency"}! What budget, preferred location, and home size do you have in mind?`),
+      (
+        profile?.whatsappWelcome ||
+        `Hi {name}, thanks for your property enquiry at ${profile?.name || "our agency"}! What budget, preferred location, and home size do you have in mind?`
+      ).replaceAll("{name}", lead.name.split(" ")[0]),
       "outbound",
       `welcome:${lead.id}`,
       process.env.WHATSAPP_WELCOME_TEMPLATE,

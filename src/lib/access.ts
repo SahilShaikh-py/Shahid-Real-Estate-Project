@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { members } from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
+import { ROLES } from "./permissions";
 import { createHmac, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 
@@ -30,7 +31,7 @@ export function accounts(): Account[] {
         (a): a is Account =>
           typeof a?.email === "string" &&
           typeof a.name === "string" &&
-          ["Admin", "Staff", "Channel Partner"].includes(a.role) &&
+          (ROLES as readonly string[]).includes(a.role) &&
           /^[a-f0-9]{32}:[a-f0-9]{128}$/i.test(a.passwordHash),
       )
       .map((a) => ({ ...a, email: a.email.trim().toLowerCase() }));
@@ -90,17 +91,6 @@ export async function resolveViewer(jar: CookieReader) {
     return null;
   }
 }
-/** Resolve the active member for API routes that need role and scope checks. */
-export async function viewerMember(id: number | null) {
-  if (id === null) return null;
-  const [member] = await db.select().from(members).where(eq(members.id, id)).limit(1);
-  if (member) return member;
-  if (!privateAccessEnabled()) {
-    const [first] = await db.select().from(members).orderBy(members.id).limit(1);
-    return first || null;
-  }
-  return null;
-}
 export async function authenticate(email: string, password: string) {
   if (!accessReady() || password.length > 512) return null;
   const account = accounts().find(
@@ -125,13 +115,11 @@ export async function authenticate(email: string, password: string) {
         .set({ name: account.name, role: account.role })
         .where(eq(members.id, existing.id));
     else
-      await tx
-        .insert(members)
-        .values({
-          name: account.name,
-          email: account.email,
-          role: account.role,
-        });
+      await tx.insert(members).values({
+        name: account.name,
+        email: account.email,
+        role: account.role,
+      });
   });
   return account.email;
 }

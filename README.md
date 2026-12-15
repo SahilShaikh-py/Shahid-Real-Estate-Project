@@ -15,7 +15,6 @@ With no provider credentials configured, the app opens a populated **sample work
 - **Calling and notes:** Call lead opens the device’s phone dialer using `tel:`. Call outcomes, notes, WhatsApp drafts, and events are saved in PostgreSQL. Browser telephony, call recording, or a paid dialer is not implied.
 - **Master client data:** a deduplicated client directory with per-user ownership, bulk and inline assignment, engagement scoring, requirement matching, and linked enquiries. See the access-control section below for scoping.
 - **Business autopilot:** save business identity, contact, service areas, and routing once to auto-configure WhatsApp qualification, matching, greeting, and reminder copy.
-- **Home-loan desk and vault:** requirement-driven lender matching, application tracking, configurable bank/financer norms, and permission-scoped loan documents.
 - **Role dashboards and permissions:** administrators see the entire workspace and control a server-enforced capability matrix. Staff and partners see only their assigned leads and clients.
 
 Use **⌘/Ctrl + K** for global search. Try **Automations → Workflow tester** for a safe, end-to-end qualification and matching demonstration.
@@ -51,18 +50,75 @@ The Business profile is a single setup surface. Enter the business name, WhatsAp
 
 This is **configuration automation**, not a claim of bypassing Meta’s onboarding. The WhatsApp Business account, phone number ID, permanent access token, Meta app verification, and approved templates remain provider prerequisites. Until server credentials are present, messages are truthfully saved as **Drafts** rather than shown as sent. The WhatsApp number in the business profile is the public contact identity; the actual Cloud API sender remains the verified phone number ID in deployment secrets. Update approved template copy in your Meta account if you change the business identity substantially.
 
-## Home loans, lender norms, and the document vault
+## Home-loan assistance and lender matching
 
-Clients can be marked **Home loan required** while being added, or later from their profile. Capturing income, co-applicant income, existing EMIs, employment type, CIBIL score, age, tenure, down payment, and NRI status unlocks the lender desk.
+**Home loans**, **Lenders & norms**, and **Document vault** form the financing desk. On the master-client form, enable **Home-loan assistance** and enter a financial intake. Saving automatically links the financing case to that client, evaluates active lenders, and opens the lender matches. Existing clients can start a case from their profile or Home loans → New loan case.
 
-- **Eligibility engine (`src/lib/loans.ts`):** evaluates each active lender against the client’s verified inputs. It applies minimum income, FOIR ceiling, CIBIL floor, age at maturity, employment type, NRI policy, property value floor, maximum LTV tier (90% up to ₹30 lakh, 80% up to ₹75 lakh, 75% above), down-payment requirement, and the lender’s maximum loan. FOIR-based EMI capacity is converted into a principal amount and capped by LTV and down payment. Shortfalls appear as actionable warnings; genuine norm failures are listed as ineligible reasons. Lenders are ranked on rate, headroom, credit margin, processing fee, and approval speed.
-- **Indicative only:** lender, rate, fee, and policy data in this workspace is **illustrative sample configuration**, not a live bank feed, an offer, or financial advice. Every card and application carries this disclaimer. An administrator can edit each lender’s norms in **Home loans → Lender norms**, or add a bank, NBFC, or housing-finance company.
-- **Applications:** start only with an eligible lender. The engine snapshots the amount, rate, tenure, EMI, LTV, FOIR, credit score, income, and eligibility score. Track **Documents pending → Submitted → Under review → Sanctioned / Rejected / Withdrawn**, record a sanctioned amount and notes, and retain the audit event.
-- **Document vault:** a per-client checklist covers identity, income, employment, and property documents. Uploads accept PDF, JPEG, PNG, WebP, or plain text up to **2.5 MB** each. File bytes are stored in PostgreSQL and served only by `/api/documents/[id]`, which re-checks the role and client ownership. There is no public object URL. Reviewers mark documents **Uploaded, Verified,** or **Rejected**; a removed document is cleared and returned to Pending. Note that this is application-level access control plus authenticated delivery — it is not end-user encryption at rest, malware scanning, legal retention automation, or a substitute for your provider’s storage encryption and compliance controls.
-- **Scoped access:** new permissions **Manage loan applications** and **Open document vault** are enforced on every action and on document download. By default Admins and Staff can manage loans and open their assigned clients’ vaults; Channel Partners cannot. Scope follows client ownership unless the role has *View all clients*.
+### Financial intake and transparent eligibility
+
+The intake records the requested amount, property value, net monthly income, co-applicant income, existing EMIs, self-declared credit score, age, employment category and history, requested tenure, property city/type, purpose, and separate financial-assessment consent. A credit bureau is not queried.
+
+The matching engine checks each active lender’s configured minimum credit score, combined net income, accepted employment, minimum work history, purpose (purchase/construction/balance transfer), age, age at maturity, tenure, amount range, LTV, FOIR, property type, and city. Every suggestion exposes each check and the actual value versus the configured requirement.
+
+- **Strong match:** all configured checks pass on the supplied information.
+- **Needs information:** no failed checks, but financial information or consent is missing. Missing information is never treated as a pass.
+- **Outside norms:** at least one configured limit fails, with reasons displayed.
+
+EMI uses the standard monthly reducing-balance formula. FOIR includes the estimated proposed EMI and all declared existing EMIs, divided by combined net income. Estimated capacity is the lowest of income-based affordability, lender amount limit, and property-value LTV limit. Tenure is capped by the policy’s maximum and age at maturity. Comparisons show rates, estimated EMI/capacity, fee estimate, FOIR, LTV, and assessed tenure. The EMI planner includes an annual amortization view and permission-checked CSV export control.
+
+Administrators or roles with **Manage lender norms** can create/edit bank, housing-finance, NBFC, and financer policies, supported cities, accepted property/employment/purpose categories, required documents, contact details, fees, and expected review time. Pausing a lender removes it from new matches without deleting tracked applications. These are workspace-entered policies, not automatically verified live bank offers. All preloaded lenders and rates are fictional illustrative samples.
+
+### Application workflow
+
+A strong match can become a **local application draft**. The workflow tracks Draft → Documents pending → Ready for submission → Submitted → Under review → Sanctioned → Disbursed, with applicable decline/withdrawal states. This does not call a bank API or submit files externally. The advisor records milestones completed with the lender.
+
+Before marking a case Ready or Submitted, the server checks current lender fit, assessment consent, and every lender-required document for verified, unexpired status. Submitted and later states require the actual lender’s reference; sanction/disbursal requires a sanctioned amount. A changed financing amount, tenure, or rate snapshot must be refreshed by saving as Draft before advancing. Duplicate client/lender drafts are rejected. Review notes and financing events remain attached to the client.
+
+### Permission-controlled document vault
+
+The vault supports genuine **PDF, JPG, and PNG** files up to **5 MB each**, with at most **100 files per client**, and supports category, expiry, review outcome, notes, downloads, and permanent deletion. Employment-specific requirements (salary slips/employment proof, or ITR) and co-applicant income documents are added automatically to the lender’s base checklist. Expired or correction-requested documents do not count as ready.
+
+- **Open sample mode:** real file uploads are blocked. Only generated PDFs containing an explicit sample notice and no personal information can be added to demo clients. This allows safe testing of upload, download, review, and application readiness.
+- **Private mode:** configure signed private accounts and a stable **CRM_VAULT_KEY** (32 random bytes encoded as 64 hex characters). Files are encrypted using **AES-256-GCM** before being stored as database payloads, with an integrity checksum. Authenticated ownership and role checks run on upload, download, review, and deletion. Document payloads and checksums are not included in the workspace JSON.
+- File bytes are checked by signature, size, and extension. Downloads use private/no-store caching and attachment delivery with restrictive security headers; files are not placed under `public/` and are not rendered in an inline browser preview.
+- **Key operations:** back up the encryption key separately from the database and keep it stable across deploys. Replacing or losing the key prevents existing files from being decrypted. Plan a decrypt/re-encrypt migration for rotation. Metadata such as category, filename, expiry, and notes is access-controlled but not field-encrypted; avoid putting unnecessary identifiers in metadata.
+- **Review is manual:** Verified means a permitted workspace reviewer checked the file. It is not an automated KYC, OCR, malware scan, credit verification, legal/title check, or lender acceptance. Add a suitable scanning/KYC service and retention policy before operational use where required.
+
+Finance capabilities are independent in Access control: **View home loans** (also requires View financials), **Manage loan cases**, **Manage lender norms**, **View document vault**, **Upload documents**, and **Verify documents**. Staff can manage their assigned loan cases and upload by default; only Admin can edit lender norms and verify by default. Channel Partners have no financing/vault access by default. All capabilities remain constrained to accessible clients, including direct API requests.
+
+Run `npx --yes tsx tests/financing.ts` to test EMI/amortization, eligibility edge cases, missing-data handling, document expiry/correction rules, file signatures, and encrypted roundtrips/tampering. These calculation/encryption tests do not need real personal documents or a bank API.
+
+Additional local tests: `npx --yes tsx tests/vault-private.ts` creates temporary signed accounts and a synthetic PDF, exercises the actual encrypted upload/download and review endpoints, checks access denial and forged-file rejection, then removes its fixtures. Run only in an unconnected local sample database. `tests/financing-browser.mjs` (Playwright) covers the complete client creation → matches → comparison → draft → document review flow, norm editing, and restricted staff/partner roles. Run `npx --yes tsx tests/finance-cleanup.ts` afterward to remove only the browser test’s dedicated client and lender records. The browser test refuses a private workspace.
+
+## Multi-vertical lending, operations, partners, worksheets and RERA
+
+### Lending verticals
+
+EstateFlow supports **Real estate**, **MSME** and **Agro produce** financing in one client record and one matching engine. Choose the vertical on the loan intake or master-client form. MSME and Agro intakes add entity type, business name, annual turnover, business vintage, commodity (Agro), collateral type, and vertical-specific loan purposes. Each lender policy declares its verticals; a client only sees lenders from their own vertical. Business cases replace property/age/work-history checks with turnover, vintage, commodity, collateral and operating-city checks. Universal checks remain consent, credit score, cash flow, loan purpose, tenure, amount, LTV and FOIR. The lending desk can filter by vertical. Sample MSME and Agro policies/cases are illustrative.
+
+### Quotations & billing
+
+**Quotations** creates a property/facility-linked cost sheet from the selected property, state, lender fee policy and loan amount. Lines include property consideration, stamp duty, metro surcharge, registration, advisory/brokerage, legal/title, valuation, lender processing, documentation, and 18% GST on applicable service estimates. Totals show charges before GST, GST, grand total, and cash requirement after loan proceeds. Quotation stages are Draft → Shared → Accepted → Invoiced, with expiry/cancellation paths; invoicing assigns a local invoice number. Statutory rates are indicative defaults (Maharashtra 6%+1%+1%; Karnataka 5%+1%) and must be verified before a real quote or invoice. No payment gateway or statutory e-payment is implied.
+
+### Partner profile
+
+Channel Partners have their own editable partner profile with firm name, type, GSTIN, region, territories, commission basis points, and about text, plus performance metrics for assigned clients, leads, applications, estimates and indicative payout. Admins can review partner profiles. Partners do not get admin capabilities by default; **Manage partner profile** is an independent permission.
+
+### Pending tasks and daily worksheets
+
+**Pending tasks** provides assignee, priority, category, client, due date, status, notes, and snooze/completion actions. **Daily worksheet** generates a personalized brief per active member from pending tasks, scheduled visits, unread leads, loan files, and draft quotations.
+
+Real WhatsApp delivery to a member’s personal number requires: explicit worksheet opt-in, a verified personal number, Cloud API credentials, and an approved **UTILITY** template (`WHATSAPP_WORKSHEET_TEMPLATE`) with three body parameters (first name, task count, visit count). Without these, the worksheet is saved as a clearly labeled Draft. Configure a scheduler to POST `/api/automation/worksheet` with `CRM_CRON_SECRET`; the endpoint uses an internal service authorization header. Worksheet previews, delivery statuses and logs remain available in the workspace. The built-in scheduler is not a replacement for an external cron in serverless deployments.
+
+### RERA Maharashtra lead generation
+
+**RERA leads** displays recently registered Maharashtra projects with district/taluka filters, registration number, promoter, source attribution, and lead status. Selecting a district and generating leads converts unclaimed records into inbox leads and master clients. Duplicate registration numbers update existing projects and cannot create duplicate leads.
+
+There is no documented official MahaRERA JSON API, and captcha-protected project detail pages are not scraped. Configure `RERA_FEED_URL` pointing to a legitimate normalized public registry feed (for example a licensed dataset API) and optional `RERA_FEED_TOKEN`, or push signed normalized rows to `/api/incoming/rera` using `RERA_WEBHOOK_SECRET` and optionally `RERA_FEED_SIGNING_SECRET`. The adapter accepts an array or `{projects:[...]}` with `registration_number`, `project_name`, `promoter_name`, `district`, `taluka`, `registration_date`, `detail_url`, and `status_flags`. The app ships eight fictional `SAMPLE-MH-*` records labeled **Sample feed** to demonstrate the workflow; they are not official registry data. Verify any real registration on the MahaRERA portal before business use. Generated leads contain project/promoter facts, not personal contact details.
+
+Run `npx --yes tsx tests/operations.ts` for quotation, worksheet, feed normalization and MSME eligibility tests.
 
 ## Private accounts and live deployment
-
 
 **Do not enter real personal data in the open sample workspace.** Set `CRM_PRIVATE_WORKSPACE=true` before importing actual contacts. Any configured live provider also automatically requires private access. If authentication is not configured, the app fails closed instead of exposing lead data.
 

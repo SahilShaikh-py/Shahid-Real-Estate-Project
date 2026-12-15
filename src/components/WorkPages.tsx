@@ -235,7 +235,11 @@ export function LeadInbox() {
                       <td>
                         <Source source={l.source} />
                       </td>
-                      <td className="nowrap">{data.permissions.viewFinancials ? money(l.budget) : "Restricted"}</td>
+                      <td className="nowrap">
+                        {data.permissions.viewFinancials
+                          ? money(l.budget)
+                          : "Restricted"}
+                      </td>
                       <td>
                         <span className="owner-chip">
                           <Avatar
@@ -690,8 +694,14 @@ export function Pipeline() {
                 <small>{ls.length}</small>
               </div>
               <div className="pipeline-value">
-                {data.permissions.viewFinancials ? money(ls.reduce((n, l) => n + l.budget, 0)) : "Restricted"}{" "}
-                <span>{data.permissions.viewFinancials ? "pipeline value" : "financials hidden"}</span>
+                {data.permissions.viewFinancials
+                  ? money(ls.reduce((n, l) => n + l.budget, 0))
+                  : "Restricted"}{" "}
+                <span>
+                  {data.permissions.viewFinancials
+                    ? "pipeline value"
+                    : "financials hidden"}
+                </span>
               </div>
               {ls.slice(0, limit).map((l) => (
                 <button
@@ -713,7 +723,9 @@ export function Pipeline() {
                     <MapPin size={12} />
                     {l.location || "Not specified"}
                   </p>
-                  <strong>{data.permissions.viewFinancials?money(l.budget):"—"}</strong>
+                  <strong>
+                    {data.permissions.viewFinancials ? money(l.budget) : "—"}
+                  </strong>
                   <div className="kanban-foot">
                     <Source source={l.source} />
                     <ArrowUpRight size={13} />

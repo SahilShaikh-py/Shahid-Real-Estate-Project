@@ -1,5 +1,6 @@
 "use client";
 import { SOURCES } from "@/lib/model";
+import { ROLES } from "@/lib/permissions";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -23,6 +24,7 @@ import { useState } from "react";
 import { useCRM } from "./context";
 import { Avatar, PanelHead, SourceIcon } from "./ui";
 import { Heading } from "./WorkPages";
+import ReraPage from "./operations/Rera";
 
 export function Automations() {
   const { data, act, open, busy, openLead } = useCRM();
@@ -217,40 +219,121 @@ export function Integrations() {
   const sources = [...SOURCES, "WhatsApp"];
   const desc: Record<string, string> = {
     "Meta Ads": "Capture enquiries from Facebook and Instagram lead forms.",
-    "Google Ads": "Bring Google lead form submissions directly into your inbox.",
+    "Google Ads":
+      "Bring Google lead form submissions directly into your inbox.",
     Website: "Connect your website forms with a secure lead capture webhook.",
     "Property portal": "Receive enquiries from your property listing partners.",
+    "RERA Maharashtra": "Recently registered Maharashtra projects from a configured registry feed.",
     WhatsApp: "Qualify leads, share matching homes, and automate reminders.",
   };
-  const rows = sources.map((source) => data.integrations.find((i) => i.source === source) || { source, status: "Not connected", detail: "", verifyToken: "", updatedAt: "" });
+  const rows = sources.map(
+    (source) =>
+      data.integrations.find((i) => i.source === source) || {
+        source,
+        status: "Not connected",
+        detail: "",
+        verifyToken: "",
+        updatedAt: "",
+      },
+  );
   return (
     <div className="page-enter">
-      <Heading title="Integrations" description="Connect your lead sources and communication channels in one place.">
-        <button className="btn secondary" onClick={() => go("Business profile")}><Store size={15}/>Business autopilot</button>
+      <Heading
+        title="Integrations"
+        description="Connect your lead sources and communication channels in one place."
+      >
+        <button
+          className="btn secondary"
+          onClick={() => go("Business profile")}
+        >
+          <Store size={15} />
+          Business autopilot
+        </button>
       </Heading>
       <div className="integration-intro">
-        <span className="large-icon mint"><Link2 size={22}/></span>
-        <div><h3>One profile. Every conversation.</h3><p>{data.business.whatsappStatus === "Not configured" ? "Save your business details to auto-configure WhatsApp qualification, matching, routing and reminders." : `${data.business.name}’s WhatsApp desk is ${data.business.whatsappStatus.toLowerCase()}. The profile applied its routing and message templates automatically.`}</p></div>
-        <button className="btn secondary" onClick={() => go("Business profile")}>{data.business.whatsappStatus === "Not configured" ? "Auto-configure" : "Review setup"}<ArrowRight size={14}/></button>
+        <span className="large-icon mint">
+          <Link2 size={22} />
+        </span>
+        <div>
+          <h3>One profile. Every conversation.</h3>
+          <p>
+            {data.business.whatsappStatus === "Not configured"
+              ? "Save your business details to auto-configure WhatsApp qualification, matching, routing and reminders."
+              : `${data.business.name}’s WhatsApp desk is ${data.business.whatsappStatus.toLowerCase()}. The profile applied its routing and message templates automatically.`}
+          </p>
+        </div>
+        <button
+          className="btn secondary"
+          onClick={() => go("Business profile")}
+        >
+          {data.business.whatsappStatus === "Not configured"
+            ? "Auto-configure"
+            : "Review setup"}
+          <ArrowRight size={14} />
+        </button>
       </div>
-      <div className="section-label"><h2>Available connections</h2><span>{rows.filter((r) => r.status === "Connected").length} live · {rows.filter((r) => r.status !== "Not connected").length} configured</span></div>
+      <div className="section-label">
+        <h2>Available connections</h2>
+        <span>
+          {rows.filter((r) => r.status === "Connected").length} live ·{" "}
+          {rows.filter((r) => r.status !== "Not connected").length} configured
+        </span>
+      </div>
       <div className="integration-grid">
         {rows.map((row) => {
           const source = row.source;
-          const label = row.status === "Connected" ? "Connected" : row.status === "Auto-configured" ? "Auto-configured" : row.status === "Ready for credentials" ? "Ready" : "Not connected";
+          const label =
+            row.status === "Connected"
+              ? "Connected"
+              : row.status === "Auto-configured"
+                ? "Auto-configured"
+                : row.status === "Ready for credentials"
+                  ? "Ready"
+                  : "Not connected";
           return (
             <section className="panel integration-card" key={source}>
               <div className="rule-top">
-                <span className="integration-symbol"><SourceIcon source={source} size={26}/></span>
-                <span className={`status-pill ${row.status === "Connected" ? "enabled" : row.status !== "Not connected" ? "ready" : ""}`}>{label}</span>
+                <span className="integration-symbol">
+                  <SourceIcon source={source} size={26} />
+                </span>
+                <span
+                  className={`status-pill ${row.status === "Connected" ? "enabled" : row.status !== "Not connected" ? "ready" : ""}`}
+                >
+                  {label}
+                </span>
               </div>
-              <h3>{source === "Website" ? "Website forms" : source === "Property portal" ? "Property portals" : source === "WhatsApp" ? "WhatsApp Business" : source}</h3>
+              <h3>
+                {source === "Website"
+                  ? "Website forms"
+                  : source === "Property portal"
+                    ? "Property portals"
+                    : source === "WhatsApp"
+                      ? "WhatsApp Business"
+                      : source}
+              </h3>
               <p>{row.detail || desc[source]}</p>
-              <button className="btn secondary full" onClick={() => open({ kind: "connect", source })}><Settings2 size={14}/>{row.status === "Connected" ? "Connection details" : "Set up connection"}</button>
+              <button
+                className="btn secondary full"
+                onClick={() => open({ kind: "connect", source })}
+              >
+                <Settings2 size={14} />
+                {row.status === "Connected"
+                  ? "Connection details"
+                  : "Set up connection"}
+              </button>
             </section>
           );
         })}
       </div>
+      {data.permissions.manageRera && (
+        <>
+          <div className="section-label">
+            <h2>Lead integration · RERA Maharashtra</h2>
+            <span>Registered projects flow into your lead inbox</span>
+          </div>
+          <ReraPage embedded />
+        </>
+      )}
     </div>
   );
 }
@@ -259,34 +342,133 @@ export function Team() {
   const manage = data.permissions.manageTeam;
   return (
     <div className="page-enter">
-      <Heading title="Team members" description="Your people, their roles, and the opportunities they manage.">
-        {data.permissions.manageAccess && <button className="btn secondary" onClick={() => go("Access control")}><ShieldCheck size={15}/>Access control</button>}
-        {manage && <button className="btn primary" onClick={() => open({ kind: "addMember" })}><UserRoundPlus size={16}/>Add member</button>}
+      <Heading
+        title="Team members"
+        description="Your people, their roles, and the opportunities they manage."
+      >
+        {data.permissions.manageAccess && (
+          <button
+            className="btn secondary"
+            onClick={() => go("Access control")}
+          >
+            <ShieldCheck size={15} />
+            Access control
+          </button>
+        )}
+        {manage && (
+          <button
+            className="btn primary"
+            onClick={() => open({ kind: "addMember" })}
+          >
+            <UserRoundPlus size={16} />
+            Add member
+          </button>
+        )}
       </Heading>
       <div className="team-summary">
-        {["Admin", "Staff", "Channel Partner"].map((r, i) => (
+        {ROLES.map((r, i) => (
           <div className="panel team-summary-card" key={r}>
-            <span className={`large-icon ${["mint", "lilac", "apricot"][i]}`}><UsersRound size={20}/></span>
-            <span><b>{data.members.filter((m) => m.role === r).length}</b><small>{r === "Admin" ? "Administrators" : r === "Staff" ? "Staff members" : "Channel partners"}</small></span>
+            <span className={`large-icon ${["mint", "lilac", "apricot", "sky", "rose"][i % 5]}`}>
+              <UsersRound size={20} />
+            </span>
+            <span>
+              <b>{data.members.filter((m) => m.role === r).length}</b>
+              <small>
+                {r === "Admin"
+                  ? "Administrators"
+                  : r === "Staff"
+                    ? "Staff members"
+                    : "Channel partners"}
+              </small>
+            </span>
           </div>
         ))}
       </div>
       <section className="panel">
-        <PanelHead title="Workspace directory" subtitle={`${data.settings.name} · ${data.members.length} members`} action={manage ? "Manage access" : undefined} onAction={() => go("Access control")}/>
+        <PanelHead
+          title="Workspace directory"
+          subtitle={`${data.settings.name} · ${data.members.length} members`}
+          action={manage ? "Manage access" : undefined}
+          onAction={() => go("Access control")}
+        />
         <div className="table-scroll">
           <table className="data-table">
-            <thead><tr><th>Team member</th><th>Role</th><th>Assigned clients</th><th>Open leads</th><th>Service areas</th><th>Status</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Team member</th>
+                <th>Role</th>
+                <th>Assigned clients</th>
+                <th>Open leads</th>
+                <th>Service areas</th>
+                <th>Status</th>
+              </tr>
+            </thead>
             <tbody>
               {data.members.map((m) => (
                 <tr key={m.id}>
-                  <td><div className="person-cell"><Avatar name={m.name} color={m.color} photo={m.name === "Alex Morgan"}/><span><b>{m.name}{m.id === data.currentMember.id && <span className="soft-badge tiny">You</span>}</b><small>{m.email}</small></span></div></td>
-                  <td>{manage && !(m.role === "Admin" && data.members.filter((x) => x.role === "Admin" && x.active).length < 2)
-                    ? <select aria-label={`Role for ${m.name}`} className="inline-select" value={m.role} disabled={busy} onChange={(e) => act("member.update", { id: m.id, role: e.target.value })}>{["Admin", "Staff", "Channel Partner"].map((r) => <option key={r}>{r}</option>)}</select>
-                    : <span className="role-label">{m.role}</span>}</td>
-                  <td>{data.clients.filter((c) => c.ownerId === m.id).length}</td>
-                  <td>{data.leads.filter((l) => l.memberId === m.id && l.stage !== "Deal closed").length}</td>
+                  <td>
+                    <div className="person-cell">
+                      <Avatar
+                        name={m.name}
+                        color={m.color}
+                        photo={m.name === "Alex Morgan"}
+                      />
+                      <span>
+                        <b>
+                          {m.name}
+                          {m.id === data.currentMember.id && (
+                            <span className="soft-badge tiny">You</span>
+                          )}
+                        </b>
+                        <small>{m.email}</small>
+                      </span>
+                    </div>
+                  </td>
+                  <td>
+                    {manage &&
+                    !(
+                      m.role === "Admin" &&
+                      data.members.filter((x) => x.role === "Admin" && x.active)
+                        .length < 2
+                    ) ? (
+                      <select
+                        aria-label={`Role for ${m.name}`}
+                        className="inline-select"
+                        value={m.role}
+                        disabled={busy}
+                        onChange={(e) =>
+                          act("member.update", {
+                            id: m.id,
+                            role: e.target.value,
+                          })
+                        }
+                      >
+                        {ROLES.map((r) => (
+                          <option key={r}>{r}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="role-label">{m.role}</span>
+                    )}
+                  </td>
+                  <td>
+                    {data.clients.filter((c) => c.ownerId === m.id).length}
+                  </td>
+                  <td>
+                    {
+                      data.leads.filter(
+                        (l) => l.memberId === m.id && l.stage !== "Deal closed",
+                      ).length
+                    }
+                  </td>
                   <td className="muted">{m.serviceAreas || "All areas"}</td>
-                  <td><span className={`status-pill ${m.active ? "enabled" : ""}`}>{m.active ? "Active" : "Inactive"}</span></td>
+                  <td>
+                    <span
+                      className={`status-pill ${m.active ? "enabled" : ""}`}
+                    >
+                      {m.active ? "Active" : "Inactive"}
+                    </span>
+                  </td>
                 </tr>
               ))}
             </tbody>

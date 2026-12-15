@@ -4,6 +4,8 @@
 @import "./signin.css";
 @import "./advanced.css";
 @import "./finance.css";
+@import "./finance-vault.css";
+@import "./operations.css";
 @font-face {
   font-family: "DM Sans";
   src: url("/fonts/dm-sans.ttf") format("truetype");

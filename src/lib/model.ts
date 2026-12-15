@@ -1,3 +1,4 @@
+import type { OperationsData } from "./operations-store";
 import type {
   activities,
   audit,
@@ -5,15 +6,13 @@ import type {
   clients,
   integrations,
   leads,
-  lenders,
-  loanApplications,
-  loanDocuments,
   members,
   permissions,
   properties,
   settings,
   visits,
 } from "@/db/schema";
+import type { FinanceData } from "./loan-model";
 
 export type Lead = typeof leads.$inferSelect;
 export type Property = typeof properties.$inferSelect;
@@ -22,13 +21,12 @@ export type Activity = typeof activities.$inferSelect;
 export type Member = typeof members.$inferSelect;
 export type Settings = typeof settings.$inferSelect;
 export type Client = typeof clients.$inferSelect;
-export type BusinessProfile = typeof business.$inferSelect & { completion: number };
+export type BusinessProfile = typeof business.$inferSelect & {
+  completion: number;
+};
 export type Integration = typeof integrations.$inferSelect;
 export type AuditEntry = typeof audit.$inferSelect;
 export type Permission = typeof permissions.$inferSelect;
-export type Lender = typeof lenders.$inferSelect;
-export type LoanApplication = typeof loanApplications.$inferSelect;
-export type LoanDocumentMeta = Omit<typeof loanDocuments.$inferSelect, "data">;
 export type Workspace = {
   leads: Lead[];
   properties: Property[];
@@ -42,12 +40,11 @@ export type Workspace = {
   audit: AuditEntry[];
   permissions: Permission;
   permissionsByRole: Permission[];
-  lenders: Lender[];
-  loanApplications: LoanApplication[];
-  loanDocuments: LoanDocumentMeta[];
   currentMember: Member;
   now: string;
   privateAccess: boolean;
+  finance: FinanceData;
+  operations: OperationsData;
   connections: Record<string, boolean>;
 };
 export const STAGES = [
@@ -61,9 +58,10 @@ export const SOURCES = [
   "Google Ads",
   "Website",
   "Property portal",
+  "RERA Maharashtra",
 ] as const;
 export const COLORS = ["violet", "peach", "blue", "sage", "rose", "sand"];
-export const SOURCE_COLORS = ["#15936b", "#71c8ac", "#aaa0e1", "#efc979"];
+export const SOURCE_COLORS = ["#15936b", "#71c8ac", "#aaa0e1", "#efc979", "#a789bd"];
 export const DAY = 86400000;
 export const initials = (name: string) =>
   name

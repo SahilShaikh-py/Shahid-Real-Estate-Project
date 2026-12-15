@@ -26,14 +26,12 @@ import {
   Settings2,
   ShieldCheck,
   Sparkles,
-  Landmark,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { ClientProfile } from "./Clients";
-import { ClientLoanCard, LoanDetail, LoanMatches } from "./Loans";
-import { VaultClient } from "./DocumentVault";
-import { DeleteDocDialog, LenderNormDialog, LoanIntakeDialog, NewApplicationDialog, ReviewDocDialog, UploadDocDialog } from "./LoanDialogs";
 import { PAGES, useCRM, type ActionResult } from "./context";
+import FinanceDialogs from "./finance/FinanceDialogs";
+import { ClientLoanOption, loanFormData } from "./finance/LoanIntake";
 import { Avatar, Empty, Modal, SourceIcon } from "./ui";
 
 type Fields = Record<string, FormDataEntryValue>;
@@ -43,6 +41,7 @@ function FormModal({
   children,
   submit,
   onSave,
+  onComplete,
   wide = false,
 }: {
   title: string;
@@ -50,6 +49,7 @@ function FormModal({
   children: ReactNode;
   submit: string;
   onSave: (f: Fields) => Promise<ActionResult>;
+  onComplete?: (r: ActionResult, fields: Fields) => void;
   wide?: boolean;
 }) {
   const { close, busy } = useCRM();
@@ -62,8 +62,10 @@ function FormModal({
           setError("");
           const fields = Object.fromEntries(new FormData(e.currentTarget));
           const res = await onSave(fields);
-          if (res.ok) close();
-          else setError(res.message || "Please check your details.");
+          if (res.ok) {
+            close();
+            onComplete?.(res, fields);
+          } else setError(res.message || "Please check your details.");
         }}
       >
         <div className="modal-body form-body">
@@ -168,7 +170,9 @@ function SearchDialog() {
         color: l.color,
       })),
     ...(data.clients || [])
-      .filter((c) => match(`${c.name} ${c.phone} ${c.email} ${c.company} ${c.location}`))
+      .filter((c) =>
+        match(`${c.name} ${c.phone} ${c.email} ${c.company} ${c.location}`),
+      )
       .slice(0, 4)
       .map((c) => ({
         title: c.name,
@@ -567,6 +571,17 @@ export default function Dialogs() {
   if (!modal) return null;
   const kind = modal.kind;
   const id = modal.id || 0;
+  if (
+    [
+      "loanCase",
+      "loanIntake",
+      "lenderEdit",
+      "documentUpload",
+      "documentReview",
+      "loanApplication",
+    ].includes(kind)
+  )
+    return <FinanceDialogs />;
   if (kind === "search") return <SearchDialog />;
   if (kind === "connect")
     return <SetupDialog source={modal.source || "Website"} />;
@@ -574,23 +589,24 @@ export default function Dialogs() {
     return <PropertyDetail id={id} leadId={modal.leadId} />;
   if (kind === "visitDetail") return <VisitDetail id={id} />;
   if (kind === "client") return <ClientProfile id={id} />;
-  if (kind === "loanIntake") return <LoanIntakeDialog clientId={modal.id} />;
-  if (kind === "newApplication") return <NewApplicationDialog clientId={modal.id} lenderId={modal.lenderId} />;
-  if (kind === "loanMatches") return <LoanMatches clientId={modal.id ?? 0} />;
-  if (kind === "loanDetail") return <LoanDetail id={id} />;
-  if (kind === "lenderNorm") return <LenderNormDialog id={modal.id} />;
-  if (kind === "uploadDoc") return <UploadDocDialog clientId={modal.clientId} applicationId={modal.applicationId} category={modal.category} docName={modal.docName} />;
-  if (kind === "reviewDoc") return <ReviewDocDialog id={id} status={modal.status || "Verified"} />;
-  if (kind === "deleteDoc") return <DeleteDocDialog id={id} />;
-  if (kind === "vaultClient") return <VaultClient clientId={modal.clientId ?? modal.id ?? 0} />;
   if (kind === "addClient" || kind === "clientEdit") {
-    const client = kind === "clientEdit" ? data.clients.find((c) => c.id === id) : undefined;
+    const client =
+      kind === "clientEdit" ? data.clients.find((c) => c.id === id) : undefined;
     if (kind === "clientEdit" && !client) return null;
     return (
       <FormModal
         title={client ? "Edit master client" : "Add master client"}
-        subtitle={client ? `Update ${client.name}’s relationship record.` : "Create a single source of truth for this relationship."}
+        subtitle={
+          client
+            ? `Update ${client.name}’s relationship record.`
+            : "Create a single source of truth for this relationship."
+        }
         submit={client ? "Save client" : "Add to master clients"}
+        onComplete={(r, f) => {
+          const cid = client?.id || r.id;
+          if (f.homeLoan === "on" && cid)
+            open({ kind: "loanCase", clientId: cid, tab: "Lender matches" });
+        }}
         wide
         onSave={(f) => {
           const payload: Record<string, unknown> = {
@@ -599,60 +615,197 @@ export default function Dialogs() {
             budget: Number(f.budget || 0) * 100000,
             score: Number(f.score || 50),
             consent: f.consent === "on",
-            loanRequired: f.loanRequired === "on",
-            monthlyIncome: Number(f.monthlyIncome || 0),
-            coApplicantIncome: Number(f.coApplicantIncome || 0),
-            existingEmi: Number(f.existingEmi || 0),
-            creditScore: Number(f.creditScore || 750),
-            downPayment: Math.round(Number(f.downPayment || 0) * 100000),
-            age: Number(f.age || 32),
-            loanTenure: Number(f.loanTenure || 240),
-            nri: f.nri === "on",
           };
-          if (data.permissions.assignClients) payload.ownerId = f.ownerId ? Number(f.ownerId) : null;
+          if (
+            data.permissions.manageLoans &&
+            data.permissions.viewLoans &&
+            data.permissions.viewFinancials
+          ) {
+            payload.homeLoan = f.homeLoan === "on";
+            if (payload.homeLoan) payload.loan = loanFormData(f);
+          }
+          if (data.permissions.assignClients)
+            payload.ownerId = f.ownerId ? Number(f.ownerId) : null;
           else delete payload.ownerId;
           return act(client ? "client.update" : "client.add", payload);
         }}
       >
         <div className="form-grid">
-          <label className="field">Full name <em>*</em><input name="name" required defaultValue={client?.name} placeholder="e.g. Ananya Shah" autoComplete="name" maxLength={120}/></label>
-          <label className="field">Client type<select name="clientType" defaultValue={client?.clientType || "Buyer"}><option>Buyer</option><option>Investor</option><option>Tenant</option><option>Seller</option></select></label>
-          <label className="field">Phone<input type="tel" name="phone" defaultValue={client?.phone} placeholder="+91 98765 43210" maxLength={25}/></label>
-          <label className="field">Email<input type="email" name="email" defaultValue={client?.email} placeholder="name@example.com" maxLength={250}/></label>
-          <label className="field">Company <small>Optional</small><input name="company" defaultValue={client?.company} placeholder="Company or family office" maxLength={120}/></label>
+          <label className="field">
+            Full name <em>*</em>
+            <input
+              name="name"
+              required
+              defaultValue={client?.name}
+              placeholder="e.g. Ananya Shah"
+              autoComplete="name"
+              maxLength={120}
+            />
+          </label>
+          <label className="field">
+            Client type
+            <select
+              name="clientType"
+              defaultValue={client?.clientType || "Buyer"}
+            >
+              <option>Buyer</option>
+              <option>Investor</option>
+              <option>Tenant</option>
+              <option>Seller</option>
+            </select>
+          </label>
+          <label className="field">
+            Phone
+            <input
+              type="tel"
+              name="phone"
+              defaultValue={client?.phone}
+              placeholder="+91 98765 43210"
+              maxLength={25}
+            />
+          </label>
+          <label className="field">
+            Email
+            <input
+              type="email"
+              name="email"
+              defaultValue={client?.email}
+              placeholder="name@example.com"
+              maxLength={250}
+            />
+          </label>
+          <label className="field">
+            Company <small>Optional</small>
+            <input
+              name="company"
+              defaultValue={client?.company}
+              placeholder="Company or family office"
+              maxLength={120}
+            />
+          </label>
           {data.permissions.assignClients ? (
-            <label className="field">Relationship owner<select name="ownerId" defaultValue={String(client?.ownerId ?? "")}><option value="">Unassigned</option>{data.members.filter((m) => m.active).map((m) => <option key={m.id} value={m.id}>{m.name} · {m.role}</option>)}</select></label>
+            <label className="field">
+              Relationship owner
+              <select
+                name="ownerId"
+                defaultValue={String(client?.ownerId ?? "")}
+              >
+                <option value="">Unassigned</option>
+                {data.members
+                  .filter((m) => m.active)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} · {m.role}
+                    </option>
+                  ))}
+              </select>
+            </label>
           ) : null}
-          {client && <label className="field">Relationship status<select name="status" defaultValue={client.status}><option>Active</option><option>Nurturing</option><option>Archived</option></select></label>}
-          {client && <label className="field">Engagement score<input type="number" name="score" min="0" max="100" defaultValue={client.score}/></label>}
+          {client && (
+            <label className="field">
+              Relationship status
+              <select name="status" defaultValue={client.status}>
+                <option>Active</option>
+                <option>Nurturing</option>
+                <option>Archived</option>
+              </select>
+            </label>
+          )}
+          {client && (
+            <label className="field">
+              Engagement score
+              <input
+                type="number"
+                name="score"
+                min="0"
+                max="100"
+                defaultValue={client.score}
+              />
+            </label>
+          )}
         </div>
         <div className="form-grid">
-          <label className="field">Budget (₹ lakh)<input type="number" name="budget" min="0" max="20000" step="0.01" defaultValue={client?.budget ? client.budget / 100000 : ""} placeholder="120"/></label>
-          <label className="field">Preferred location<input name="location" defaultValue={client?.location} placeholder="Whitefield" maxLength={100}/></label>
-          <label className="field">Bedrooms<select name="beds" defaultValue={String(client?.beds || 0)}><option value="0">Any configuration</option>{[1,2,3,4,5,6].map((n) => <option key={n} value={n}>{n} BHK</option>)}</select></label>
-          <label className="field">Minimum area (sq ft)<input type="number" name="area" min="0" max="100000" defaultValue={client?.area || ""} placeholder="1,500"/></label>
+          <label className="field">
+            Budget (₹ lakh)
+            <input
+              type="number"
+              name="budget"
+              min="0"
+              max="20000"
+              step="0.01"
+              defaultValue={client?.budget ? client.budget / 100000 : ""}
+              placeholder="120"
+            />
+          </label>
+          <label className="field">
+            Preferred location
+            <input
+              name="location"
+              defaultValue={client?.location}
+              placeholder="Whitefield"
+              maxLength={100}
+            />
+          </label>
+          <label className="field">
+            Bedrooms
+            <select name="beds" defaultValue={String(client?.beds || 0)}>
+              <option value="0">Any configuration</option>
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <option key={n} value={n}>
+                  {n} BHK
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            Minimum area (sq ft)
+            <input
+              type="number"
+              name="area"
+              min="0"
+              max="100000"
+              defaultValue={client?.area || ""}
+              placeholder="1,500"
+            />
+          </label>
         </div>
-        <label className="field">Tags <small>Comma separated</small><input name="tags" defaultValue={client?.tags} placeholder="Premium buyer, NRI" maxLength={400}/></label>
-        <label className="field">Advisor notes<textarea name="notes" defaultValue={client?.notes} rows={3} maxLength={4000} placeholder="Preferences, context, and next steps..."/></label>
-        <label className="checkbox-label"><input type="checkbox" name="consent" defaultChecked={client?.consent}/><span>This client has opted in to WhatsApp messages and automated follow-ups.</span></label>
-        <details className="form-details loan-details" open={client?.loanRequired}>
-          <summary><span><Landmark size={15}/>Home loan required</span><small>{client?.loanRequired ? "Lender matching enabled" : "Optional"} <ChevronDown size={12}/></small></summary>
-          <label className="checkbox-label loan-toggle"><input type="checkbox" name="loanRequired" defaultChecked={client?.loanRequired}/><span>This client wants help arranging a home loan.</span></label>
-          <div className="form-grid">
-            <label className="field">Property budget (₹ lakh) <small>Used to size the loan</small><input name="budget" type="number" min="0" max="20000" step="0.5" defaultValue={client?.budget ? client.budget / 100000 : ""}/></label>
-            <label className="field">Down payment (₹ lakh)<input name="downPayment" type="number" min="0" step="0.5" defaultValue={client?.downPayment ? client.downPayment / 100000 : ""}/></label>
-            <label className="field">Applicant monthly income (₹)<input name="monthlyIncome" type="number" min="0" step="1000" defaultValue={client?.monthlyIncome || ""}/></label>
-            <label className="field">Co-applicant income (₹)<input name="coApplicantIncome" type="number" min="0" step="1000" defaultValue={client?.coApplicantIncome || ""}/></label>
-            <label className="field">Existing monthly EMIs (₹)<input name="existingEmi" type="number" min="0" step="500" defaultValue={client?.existingEmi || ""}/></label>
-            <label className="field">Employment type<select name="employmentType" defaultValue={client?.employmentType || "Salaried"}><option>Salaried</option><option>Self-employed</option><option>Business owner</option></select></label>
-            <label className="field">Credit score<input name="creditScore" type="number" min="300" max="900" defaultValue={client?.creditScore || 750}/></label>
-            <label className="field">Applicant age<input name="age" type="number" min="18" max="80" defaultValue={client?.age || 32}/></label>
-            <label className="field">Preferred tenure<select name="loanTenure" defaultValue={String(client?.loanTenure || 240)}>{[120,180,240,300,360].map((m)=><option key={m} value={m}>{m/12} years</option>)}</select></label>
-            <label className="checkbox-label" style={{alignSelf:'end',paddingBottom:8}}><input type="checkbox" name="nri" defaultChecked={client?.nri}/><span>NRI applicant</span></label>
-          </div>
-          <div className="form-tip"><Sparkles size={15}/>Lender matches are generated automatically from these inputs when the client is saved.</div>
-        </details>
-        <div className="form-tip"><Sparkles size={16}/>{client ? "Reassigning a client also updates ownership for their open enquiries." : "Matching enquiries with the same phone or email are linked automatically."}</div>
+        <ClientLoanOption client={client} />
+        <label className="field">
+          Tags <small>Comma separated</small>
+          <input
+            name="tags"
+            defaultValue={client?.tags}
+            placeholder="Premium buyer, NRI"
+            maxLength={400}
+          />
+        </label>
+        <label className="field">
+          Advisor notes
+          <textarea
+            name="notes"
+            defaultValue={client?.notes}
+            rows={3}
+            maxLength={4000}
+            placeholder="Preferences, context, and next steps..."
+          />
+        </label>
+        <label className="checkbox-label">
+          <input
+            type="checkbox"
+            name="consent"
+            defaultChecked={client?.consent}
+          />
+          <span>
+            This client has opted in to WhatsApp messages and automated
+            follow-ups.
+          </span>
+        </label>
+        <div className="form-tip">
+          <Sparkles size={16} />
+          {client
+            ? "Reassigning a client also updates ownership for their open enquiries."
+            : "Matching enquiries with the same phone or email are linked automatically."}
+        </div>
       </FormModal>
     );
   }
@@ -877,6 +1030,10 @@ export default function Dialogs() {
             placeholder="e.g. The Maple Residences"
             maxLength={120}
           />
+        </label>
+        <label className="field">
+          Builder / developer
+          <input name="developer" placeholder="e.g. Horizon Developers" maxLength={120} />
         </label>
         <div className="form-grid">
           <label className="field">

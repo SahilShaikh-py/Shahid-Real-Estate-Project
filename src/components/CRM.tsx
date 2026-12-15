@@ -6,6 +6,14 @@ import {
   Building2,
   CalendarDays,
   Check,
+  BarChart3,
+  ClipboardList,
+  FileText,
+  Receipt,
+  ScrollText,
+  ListChecks,
+  ReceiptText,
+  UserRoundCog,
   ChevronDown,
   ChevronRight,
   ChevronsUpDown,
@@ -22,6 +30,7 @@ import {
   Search,
   Settings2,
   ShieldCheck,
+  SlidersHorizontal,
   Store,
   UserCog,
   UsersRound,
@@ -31,9 +40,15 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import AccessControlPage from "./AccessControl";
+import BusinessProfilePage from "./BusinessProfile";
+import ClientsPage from "./Clients";
 import {
   CRMContext,
   FINANCE_PAGES,
+  OPERATIONS_PAGES,
+  GROWTH_PAGES,
+  REPORT_PAGES,
   MANAGEMENT_PAGES,
   PAGES,
   WORKSPACE_PAGES,
@@ -41,13 +56,17 @@ import {
   type ModalState,
   type Page,
 } from "./context";
-import AccessControlPage from "./AccessControl";
-import DocumentVaultPage from "./DocumentVault";
-import HomeLoansPage from "./Loans";
-import BusinessProfilePage from "./BusinessProfile";
-import ClientsPage from "./Clients";
 import Dashboard from "./Dashboard";
 import Dialogs from "./Dialogs";
+import DocumentVaultPage from "./finance/DocumentVault";
+import BillingPage from "./operations/Billing";
+import TasksPage from "./operations/Tasks";
+import WorksheetPage from "./operations/Worksheet";
+import ReportsPage from "./operations/Reports";
+import { InvoicingPage, MastersPage, ReceiptsPage } from "./operations/Invoicing";
+import PartnerPage from "./operations/Partner";
+import HomeLoansPage from "./finance/HomeLoans";
+import LendersPage from "./finance/Lenders";
 import LeadProfile from "./LeadProfile";
 import { Automations, Integrations, Settings, Team } from "./ManagePages";
 import { Avatar } from "./ui";
@@ -62,13 +81,22 @@ import {
 const icons: Record<Page, LucideIcon> = {
   Dashboard: LayoutDashboard,
   Clients: Contact,
-  "Home loans": Landmark,
-  "Document vault": FolderLock,
   "Lead inbox": Inbox,
   "Property inventory": Building2,
   "Site visits": CalendarDays,
   "Sales pipeline": Columns3,
   "Follow-ups": ListTodo,
+  "Home loans": Landmark,
+  "Lenders & norms": SlidersHorizontal,
+  "Document vault": FolderLock,
+  "Quotations": ReceiptText,
+  Invoicing: FileText,
+  Masters: ScrollText,
+  Receipts: Receipt,
+  "Reports & analytics": BarChart3,
+  "Pending tasks": ListChecks,
+  "Daily worksheet": ClipboardList,
+  "Partner profile": UserRoundCog,
   "Business profile": Store,
   Automations: Workflow,
   Integrations: Plug2,
@@ -103,11 +131,19 @@ export default function CRM({ initial }: { initial: Workspace }) {
       activeRequests.current++;
       setBusy(true);
       try {
-        const res = await fetch("/api/workspace", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action, payload }),
-        });
+        const endpoint = /^(loan\.|lender\.|document\.)/.test(action)
+          ? "/api/finance"
+          : /^(quotation\.|invoice\.|receipt\.|agreement\.|partner\.|task\.|worksheet\.|rera\.|member\.whatsapp)/.test(action)
+            ? "/api/operations"
+            : "/api/workspace";
+        const res = await fetch(
+          endpoint,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action, payload }),
+          },
+        );
         const json = await res.json();
         if (!res.ok)
           throw new Error(json.error || "Could not save this change.");
@@ -169,6 +205,10 @@ export default function CRM({ initial }: { initial: Workspace }) {
     }, 60000);
     return () => clearInterval(timer);
   }, []);
+  const refresh = useCallback(async () => {
+    const res = await fetch("/api/workspace", { cache: "no-store" });
+    if (res.ok) setData(await res.json());
+  }, []);
   const go = useCallback((p: Page) => {
     setPage(p);
     window.location.hash = slug(p);
@@ -204,14 +244,30 @@ export default function CRM({ initial }: { initial: Workspace }) {
     data.settings.matching,
   ].filter(Boolean).length;
   const canOpen = (p: Page) =>
-    p === "Access control" ? data.permissions.manageAccess || data.permissions.manageTeam
-    : p === "Team members" ? data.permissions.manageTeam || data.permissions.manageAccess
-    : p === "Home loans" ? data.permissions.manageLoans
-    : p === "Document vault" ? data.permissions.viewDocuments
-    : true;
+    p === "Quotations" || p === "Masters" ? data.permissions.manageBilling || data.permissions.viewFinancials
+    : p === "Invoicing" || p === "Receipts" ? data.permissions.manageInvoicing || data.permissions.manageBilling
+    : p === "Reports & analytics" ? data.permissions.viewReports
+    : p === "Pending tasks" ? data.permissions.manageTasks
+    : p === "Daily worksheet" ? data.permissions.sendWorksheet || data.permissions.manageTasks
+    : p === "Partner profile" ? data.permissions.managePartnerProfile || data.permissions.viewAllClients
+    : p === "Home loans"
+      ? data.permissions.viewLoans && data.permissions.viewFinancials
+      : p === "Lenders & norms"
+        ? data.permissions.manageLenders ||
+          (data.permissions.viewLoans && data.permissions.viewFinancials)
+        : p === "Document vault"
+          ? data.permissions.viewVault
+          : p === "Access control"
+            ? data.permissions.manageAccess || data.permissions.manageTeam
+            : p === "Team members"
+              ? data.permissions.manageTeam || data.permissions.manageAccess
+              : true;
   const workspacePages = WORKSPACE_PAGES.filter(canOpen);
-  const financePages = FINANCE_PAGES.filter(canOpen);
   const managementPages = MANAGEMENT_PAGES.filter(canOpen);
+  const financePages = FINANCE_PAGES.filter(canOpen);
+  const operationsPages = OPERATIONS_PAGES.filter(canOpen);
+  const growthPages = GROWTH_PAGES.filter(canOpen);
+  const reportPages = REPORT_PAGES.filter(canOpen);
   const unassignedClients = data.clients.filter((c) => !c.ownerId).length;
   const nav = (p: Page) => {
     const Icon = icons[p];
@@ -233,8 +289,15 @@ export default function CRM({ initial }: { initial: Workspace }) {
           </small>
         )}
         {p === "Automations" && workflowCount > 0 && <i className="nav-dot" />}
-        {p === "Document vault" && data.loanDocuments.some((d) => d.status === "Uploaded") && <i className="nav-dot" />}
-        {p === "Clients" && unassignedClients > 0 && (data.permissions.viewAllClients || data.permissions.assignClients) && <small className="nav-count warm">{unassignedClients}</small>}
+        {p === "Home loans" && data.finance.profiles.length > 0 && (
+          <small className="nav-count">{data.finance.profiles.length}</small>
+        )}
+        {p === "Clients" &&
+          unassignedClients > 0 &&
+          (data.permissions.viewAllClients ||
+            data.permissions.assignClients) && (
+            <small className="nav-count warm">{unassignedClients}</small>
+          )}
       </button>
     );
   };
@@ -302,6 +365,7 @@ export default function CRM({ initial }: { initial: Workspace }) {
         open,
         close: () => setModal(null),
         act,
+        refresh,
         busy,
         notify,
       }}
@@ -341,8 +405,30 @@ export default function CRM({ initial }: { initial: Workspace }) {
           <nav className="sidebar-nav" aria-label="Main navigation">
             <div className="nav-label">WORKSPACE</div>
             {workspacePages.map(nav)}
-            {financePages.length > 0 && <div className="nav-label second">FINANCE</div>}
-            {financePages.map(nav)}
+            {financePages.length > 0 && (
+              <>
+                <div className="nav-label finance-label">FINANCING</div>
+                {financePages.map(nav)}
+              </>
+            )}
+            {operationsPages.length > 0 && (
+              <>
+                <div className="nav-label finance-label">OPERATIONS</div>
+                {operationsPages.map(nav)}
+              </>
+            )}
+            {growthPages.length > 0 && (
+              <>
+                <div className="nav-label finance-label">GROWTH & PARTNERS</div>
+                {growthPages.map(nav)}
+              </>
+            )}
+            {reportPages.length > 0 && (
+              <>
+                <div className="nav-label finance-label">REPORTS & ANALYTICS</div>
+                {reportPages.map(nav)}
+              </>
+            )}
             <div className="nav-label second">MANAGEMENT</div>
             {managementPages.map(nav)}
           </nav>
@@ -498,10 +584,6 @@ export default function CRM({ initial }: { initial: Workspace }) {
               <Dashboard />
             ) : page === "Clients" ? (
               <ClientsPage />
-            ) : page === "Home loans" ? (
-              <HomeLoansPage />
-            ) : page === "Document vault" ? (
-              <DocumentVaultPage />
             ) : page === "Lead inbox" ? (
               <LeadInbox />
             ) : page === "Property inventory" ? (
@@ -512,6 +594,28 @@ export default function CRM({ initial }: { initial: Workspace }) {
               <Pipeline />
             ) : page === "Follow-ups" ? (
               <FollowUps />
+            ) : page === "Quotations" ? (
+              <BillingPage />
+            ) : page === "Pending tasks" ? (
+              <TasksPage />
+            ) : page === "Daily worksheet" ? (
+              <WorksheetPage />
+            ) : page === "Invoicing" ? (
+              <InvoicingPage />
+            ) : page === "Masters" ? (
+              <MastersPage />
+            ) : page === "Receipts" ? (
+              <ReceiptsPage />
+            ) : page === "Reports & analytics" ? (
+              <ReportsPage />
+            ) : page === "Partner profile" ? (
+              <PartnerPage />
+            ) : page === "Home loans" ? (
+              <HomeLoansPage />
+            ) : page === "Lenders & norms" ? (
+              <LendersPage />
+            ) : page === "Document vault" ? (
+              <DocumentVaultPage />
             ) : page === "Business profile" ? (
               <BusinessProfilePage />
             ) : page === "Automations" ? (

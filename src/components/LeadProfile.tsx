@@ -248,17 +248,30 @@ export default function LeadProfile({ id }: { id: number }) {
                 </span>
                 <ArrowRight size={15} />
               </button>
-              {lead.clientId && (() => {
-                const master = data.clients.find((c) => c.id === lead.clientId);
-                return master ? (
-                  <button className="master-client-callout" onClick={() => open({ kind: "client", id: master.id })}>
-                    <Avatar name={master.name} color={master.color} size={30}/>
-                    <span><small>MASTER CLIENT</small><b>{master.name}</b></span>
-                    <span className="soft-badge">{master.clientType}</span>
-                    <ArrowUpRight size={14}/>
-                  </button>
-                ) : null;
-              })()}
+              {lead.clientId &&
+                (() => {
+                  const master = data.clients.find(
+                    (c) => c.id === lead.clientId,
+                  );
+                  return master ? (
+                    <button
+                      className="master-client-callout"
+                      onClick={() => open({ kind: "client", id: master.id })}
+                    >
+                      <Avatar
+                        name={master.name}
+                        color={master.color}
+                        size={30}
+                      />
+                      <span>
+                        <small>MASTER CLIENT</small>
+                        <b>{master.name}</b>
+                      </span>
+                      <span className="soft-badge">{master.clientType}</span>
+                      <ArrowUpRight size={14} />
+                    </button>
+                  ) : null;
+                })()}
               <div className="profile-meta">
                 <div>
                   <span>Assigned advisor</span>

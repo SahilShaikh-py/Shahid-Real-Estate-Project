@@ -80,6 +80,7 @@ export function SourceIcon({
     );
   if (source === "Website")
     return <Globe2 size={size} color="#9980cf" strokeWidth={1.8} />;
+  if (source === "RERA Maharashtra") return <Building2 size={size} color="#a789bd" strokeWidth={1.8}/>;
   if (source === "Property portal")
     return <Building2 size={size} color="#bd8d38" strokeWidth={1.8} />;
   if (source === "WhatsApp")

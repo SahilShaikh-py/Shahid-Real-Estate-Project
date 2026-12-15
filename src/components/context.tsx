@@ -4,13 +4,22 @@ import { createContext, useContext } from "react";
 export const PAGES = [
   "Dashboard",
   "Clients",
-  "Home loans",
-  "Document vault",
   "Lead inbox",
   "Property inventory",
   "Site visits",
   "Sales pipeline",
   "Follow-ups",
+  "Home loans",
+  "Lenders & norms",
+  "Document vault",
+  "Quotations",
+  "Invoicing",
+  "Masters",
+  "Receipts",
+  "Pending tasks",
+  "Daily worksheet",
+  "Partner profile",
+  "Reports & analytics",
   "Business profile",
   "Automations",
   "Integrations",
@@ -18,9 +27,30 @@ export const PAGES = [
   "Access control",
   "Settings",
 ] as const;
-export const WORKSPACE_PAGES: Page[] = ["Dashboard","Clients","Lead inbox","Property inventory","Site visits","Sales pipeline","Follow-ups"];
-export const FINANCE_PAGES: Page[] = ["Home loans","Document vault"];
-export const MANAGEMENT_PAGES: Page[] = ["Business profile","Automations","Integrations","Team members","Access control"];
+export const WORKSPACE_PAGES: Page[] = [
+  "Dashboard",
+  "Clients",
+  "Lead inbox",
+  "Property inventory",
+  "Site visits",
+  "Sales pipeline",
+  "Follow-ups",
+];
+export const FINANCE_PAGES: Page[] = [
+  "Home loans",
+  "Lenders & norms",
+  "Document vault",
+];
+export const OPERATIONS_PAGES: Page[] = ["Quotations", "Invoicing", "Masters", "Receipts", "Pending tasks", "Daily worksheet"];
+export const GROWTH_PAGES: Page[] = ["Partner profile"];
+export const REPORT_PAGES: Page[] = ["Reports & analytics"];
+export const MANAGEMENT_PAGES: Page[] = [
+  "Business profile",
+  "Automations",
+  "Integrations",
+  "Team members",
+  "Access control",
+];
 export type Page = (typeof PAGES)[number];
 export type ModalState = {
   kind: string;
@@ -28,11 +58,9 @@ export type ModalState = {
   leadId?: number;
   propertyId?: number;
   clientId?: number;
-  applicationId?: number;
   lenderId?: number;
+  tab?: string;
   category?: string;
-  docName?: string;
-  status?: string;
   source?: string;
 } | null;
 export type ActionResult = { ok: boolean; message?: string; id?: number };
@@ -50,6 +78,7 @@ export type Crm = {
     payload: Record<string, unknown>,
     quiet?: boolean,
   ) => Promise<ActionResult>;
+  refresh: () => Promise<void>;
   busy: boolean;
   notify: (s: string) => void;
 };

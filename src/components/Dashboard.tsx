@@ -4,7 +4,6 @@ import {
   SOURCES,
   SOURCE_COLORS,
   periodStart,
-  money,
   relativeDay,
   timeLabel,
   type Lead,
@@ -12,10 +11,10 @@ import {
 import {
   ArrowDownRight,
   ArrowRight,
-  Check,
   ArrowUpRight,
   CalendarCheck2,
   CalendarDays,
+  Check,
   ChevronDown,
   Clock3,
   Handshake,
@@ -540,15 +539,44 @@ export default function Dashboard() {
       </div>
       {data.business.whatsappStatus === "Not configured" ? (
         <button className="setup-strip" onClick={() => go("Business profile")}>
-          <span className="setup-strip-icon"><Zap size={19}/></span>
-          <span><b>Turn your business details into an automated WhatsApp desk</b><small>Add your profile once — qualification, matching, routing and reminders configure themselves.</small></span>
-          <span className="setup-strip-cta">Complete business profile <ArrowRight size={14}/></span>
+          <span className="setup-strip-icon">
+            <Zap size={19} />
+          </span>
+          <span>
+            <b>Turn your business details into an automated WhatsApp desk</b>
+            <small>
+              Add your profile once — qualification, matching, routing and
+              reminders configure themselves.
+            </small>
+          </span>
+          <span className="setup-strip-cta">
+            Complete business profile <ArrowRight size={14} />
+          </span>
         </button>
       ) : (
-        <button className="setup-strip ready" onClick={() => go("Business profile")}>
-          <span className="setup-strip-icon"><Check size={18}/></span>
-          <span><b>{data.business.name}’s WhatsApp desk is {data.business.whatsappStatus === "Connected" ? "live" : "auto-configured"}</b><small>{data.connections.WhatsApp ? "Qualification, matching, routing and reminders are running from your business profile." : "Qualification, matching, routing and reminder copy are ready. Add Meta credentials to send live messages."}</small></span>
-          <span className="setup-strip-cta">Review autopilot <ArrowRight size={14}/></span>
+        <button
+          className="setup-strip ready"
+          onClick={() => go("Business profile")}
+        >
+          <span className="setup-strip-icon">
+            <Check size={18} />
+          </span>
+          <span>
+            <b>
+              {data.business.name}’s WhatsApp desk is{" "}
+              {data.business.whatsappStatus === "Connected"
+                ? "live"
+                : "auto-configured"}
+            </b>
+            <small>
+              {data.connections.WhatsApp
+                ? "Qualification, matching, routing and reminders are running from your business profile."
+                : "Qualification, matching, routing and reminder copy are ready. Add Meta credentials to send live messages."}
+            </small>
+          </span>
+          <span className="setup-strip-cta">
+            Review autopilot <ArrowRight size={14} />
+          </span>
         </button>
       )}
       <div className="stats-grid">
@@ -712,36 +740,71 @@ export default function Dashboard() {
           )}
         </section>
       </div>
-      {data.permissions.manageLoans && data.clients.some((c) => c.loanRequired) ? (() => {
-        const loanClients = data.clients.filter((c) => c.loanRequired);
-        const active = data.loanApplications.filter((a) => ["Documents pending", "Submitted", "Under review"].includes(a.status));
-        const sanctioned = data.loanApplications.filter((a) => ["Sanctioned", "Disbursed"].includes(a.status));
-        return (
-          <section className="panel loan-desk-strip">
-            <div className="loan-strip-head"><span className="large-icon mint"><Landmark size={19}/></span><div><h2>Home-loan desk</h2><p>{loanClients.length} clients exploring finance · {data.lenders.filter((l) => l.active).length} active lenders</p></div><button className="text-action" onClick={() => go("Home loans")}>Open loan desk <ArrowUpRight size={14}/></button></div>
-            <div className="loan-strip-metrics">
-              <div><small>Active applications</small><b>{active.length}</b><em>{money(active.reduce((n, a) => n + a.requestedAmount, 0))} requested</em></div>
-              <div><small>Sanctioned</small><b>{sanctioned.length}</b><em>{money(sanctioned.reduce((n, a) => n + (a.sanctionedAmount || a.requestedAmount), 0))}</em></div>
-              <div><small>Docs awaiting review</small><b>{data.loanDocuments.filter((d) => d.status === "Uploaded").length}</b><em>Verify in the vault</em></div>
-              <div><small>Loan-ready files</small><b>{data.loanDocuments.filter((d) => d.status === "Verified").length}</b><em>Verified documents</em></div>
-            </div>
-          </section>
-        );
-      })() : null}
+      {data.permissions.viewLoans && data.permissions.viewFinancials && (
+        <button
+          className="dashboard-finance-link"
+          onClick={() => go("Home loans")}
+        >
+          <span className="large-icon mint">
+            <Landmark size={23} />
+          </span>
+          <span>
+            <small>NEW · HOME FINANCING</small>
+            <b>A better way from property match to home loan.</b>
+            <p>
+              {data.finance.profiles.length} loan cases ·{" "}
+              {data.finance.lenders.filter((l) => l.active).length} lender
+              policies · A private document vault
+            </p>
+          </span>
+          <span className="btn secondary">
+            Open lending desk <ArrowRight size={14} />
+          </span>
+        </button>
+      )}
       <section className="panel client-coverage">
         <div className="coverage-intro">
-          <span className="large-icon mint"><UsersRound size={20}/></span>
-          <div><h2>Master client coverage</h2><p>{data.clients.length} relationships · {data.clients.filter((c) => c.ownerId).length} with an owner</p></div>
-          <button className="text-action" onClick={() => go("Clients")}>Open client book <ArrowUpRight size={14}/></button>
+          <span className="large-icon mint">
+            <UsersRound size={20} />
+          </span>
+          <div>
+            <h2>Master client coverage</h2>
+            <p>
+              {data.clients.length} relationships ·{" "}
+              {data.clients.filter((c) => c.ownerId).length} with an owner
+            </p>
+          </div>
+          <button className="text-action" onClick={() => go("Clients")}>
+            Open client book <ArrowUpRight size={14} />
+          </button>
         </div>
         <div className="coverage-body">
-          <div className="coverage-bar"><span style={{ width: `${data.clients.length ? Math.round((data.clients.filter((c) => c.ownerId).length / data.clients.length) * 100) : 0}%` }}/></div>
+          <div className="coverage-bar">
+            <span
+              style={{
+                width: `${data.clients.length ? Math.round((data.clients.filter((c) => c.ownerId).length / data.clients.length) * 100) : 0}%`,
+              }}
+            />
+          </div>
           <div className="coverage-owners">
             {data.members.slice(0, 4).map((m) => {
-              const total = data.clients.filter((c) => c.ownerId === m.id).length;
-              return <span key={m.id}><Avatar name={m.name} color={m.color} size={23}/>{m.name.split(" ")[0]}<b>{total}</b></span>;
+              const total = data.clients.filter(
+                (c) => c.ownerId === m.id,
+              ).length;
+              return (
+                <span key={m.id}>
+                  <Avatar name={m.name} color={m.color} size={23} />
+                  {m.name.split(" ")[0]}
+                  <b>{total}</b>
+                </span>
+              );
             })}
-            {data.clients.some((c) => !c.ownerId) && <button className="unassigned-chip" onClick={() => go("Clients")}><i/>{data.clients.filter((c) => !c.ownerId).length} unassigned</button>}
+            {data.clients.some((c) => !c.ownerId) && (
+              <button className="unassigned-chip" onClick={() => go("Clients")}>
+                <i />
+                {data.clients.filter((c) => !c.ownerId).length} unassigned
+              </button>
+            )}
           </div>
         </div>
       </section>
