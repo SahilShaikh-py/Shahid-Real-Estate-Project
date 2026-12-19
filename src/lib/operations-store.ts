@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { receipts, partnerAgreements, clients, financeEvents, integrations, lenders, loanProfiles, members, partnerProfiles, permissions, properties, quotationItems, quotations, reraProjects, settings, tasks, worksheetDeliveries, worksheets } from "@/db/schema";
+import { aiBriefs, automationLog, commissions, leads, receipts, partnerAgreements, clients, financeEvents, integrations, lenders, loanProfiles, members, partnerProfiles, permissions, properties, quotationItems, quotations, reraProjects, settings, tasks, worksheetDeliveries, worksheets } from "@/db/schema";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { desc, eq, inArray, or, sql } from "drizzle-orm";
 import { privateAccessEnabled } from "./access";
@@ -83,7 +83,7 @@ async function seedVerticalSamples(tx:Tx){
 }
 export async function loadOperations(clientIds:number[],memberId:number,p:Permission) {
   const scoped=(column:AnyPgColumn)=>inArray(column,clientIds);
-  const [quotes,items,taskList,sheets,deliveries,projects,partners,team,receiptRows,agreementRows]=await Promise.all([
+  const [quotes,items,taskList,sheets,deliveries,projects,partners,team,receiptRows,agreementRows,commissionRows,briefRows,logRows]=await Promise.all([
     p.manageBilling||p.viewFinancials?db.select().from(quotations).where(scoped(quotations.clientId)).orderBy(desc(quotations.createdAt)):Promise.resolve([]),
     p.manageBilling||p.viewFinancials?db.select().from(quotationItems).where(inArray(quotationItems.quotationId,db.select({id:quotations.id}).from(quotations).where(scoped(quotations.clientId)))).orderBy(quotationItems.sortOrder):Promise.resolve([]),
     p.manageTasks?db.select().from(tasks).where(p.viewAllClients?or(inArray(tasks.clientId,clientIds),eq(tasks.assigneeId,memberId),eq(tasks.assigneeId,memberId)):or(eq(tasks.assigneeId,memberId),inArray(tasks.clientId,clientIds))).orderBy(tasks.dueAt):Promise.resolve([]),
@@ -94,8 +94,11 @@ export async function loadOperations(clientIds:number[],memberId:number,p:Permis
     p.sendWorksheet||p.manageTasks?db.select().from(members).orderBy(members.id):Promise.resolve([]),
     p.manageInvoicing||p.manageBilling||p.viewFinancials?db.select().from(receipts).where(scoped(receipts.clientId)).orderBy(desc(receipts.receivedAt)):Promise.resolve([]),
     p.managePartnerProfile||p.manageAccess||p.viewReports?db.select().from(partnerAgreements).orderBy(desc(partnerAgreements.createdAt)):Promise.resolve([]),
+    p.managePartnerProfile||p.viewReports?db.select().from(commissions).where(p.viewAllClients?undefined:eq(commissions.memberId,memberId)).orderBy(desc(commissions.createdAt)):Promise.resolve([]),
+    db.select().from(aiBriefs).where(inArray(aiBriefs.leadId,db.select({id:leads.id}).from(leads).where(p.viewAllClients?undefined:or(inArray(leads.clientId,clientIds),eq(leads.memberId,memberId))))),
+    p.manageSettings||p.viewReports?db.select().from(automationLog).orderBy(desc(automationLog.createdAt)).limit(60):Promise.resolve([]),
   ]);
-  return {quotations:quotes,quotationItems:items,tasks:taskList,worksheets:sheets,worksheetDeliveries:deliveries,reraProjects:projects,partnerProfiles:partners,partnerAgreements:agreementRows,receipts:receiptRows,team:team,reraFeedConfigured:!!process.env.RERA_FEED_URL,worksheetTemplate:!!process.env.WHATSAPP_WORKSHEET_TEMPLATE};
+  return {quotations:quotes,quotationItems:items,tasks:taskList,worksheets:sheets,worksheetDeliveries:deliveries,reraProjects:projects,partnerProfiles:partners,partnerAgreements:agreementRows,commissions:commissionRows,aiBriefs:briefRows,automationLog:logRows,receipts:receiptRows,team:team,reraFeedConfigured:!!process.env.RERA_FEED_URL,worksheetTemplate:!!process.env.WHATSAPP_WORKSHEET_TEMPLATE};
 }
 export async function refreshRera(location:string) {
   const {fetchConfiguredFeed}=await import("./rera");

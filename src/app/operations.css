@@ -9,3 +9,6 @@
 .field-hint{margin:6px 0;color:var(--muted,#6b7280);font-size:13px}
 .agreements-panel{margin-top:16px}
 .agreements-panel form{margin-top:16px}
+.ai-panel{margin:12px 0}
+.ai-body{padding:4px 16px 16px;display:grid;gap:8px}
+.ai-body p{margin:0}

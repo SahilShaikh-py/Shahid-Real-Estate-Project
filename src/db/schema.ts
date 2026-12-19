@@ -481,3 +481,38 @@ export const reraProjects = pgTable("crm_rera_projects", {
   leadId: integer("lead_id").references(() => leads.id),
   createdAt: time("created_at").defaultNow().notNull(),
 }, (t) => [index("crm_rera_location").on(t.district), index("crm_rera_registration").on(t.registrationDate)]);
+
+export const automationLog = pgTable("crm_automation_log", {
+  id: serial("id").primaryKey(),
+  rule: text("rule").notNull(),
+  dedupeKey: text("dedupe_key").notNull().unique(),
+  entityType: text("entity_type").notNull().default(""),
+  entityId: integer("entity_id"),
+  detail: text("detail").notNull().default(""),
+  status: text("status").notNull().default("Done"),
+  createdAt: time("created_at").defaultNow().notNull(),
+}, (t) => [index("crm_autolog_rule").on(t.rule)]);
+export const commissions = pgTable("crm_commissions", {
+  id: serial("id").primaryKey(),
+  quotationId: integer("quotation_id").notNull().unique().references(() => quotations.id, { onDelete: "cascade" }),
+  memberId: integer("member_id").notNull().references(() => members.id),
+  agreementId: integer("agreement_id").references(() => partnerAgreements.id, { onDelete: "set null" }),
+  developerName: text("developer_name").notNull().default(""),
+  rateBps: integer("rate_bps").notNull(),
+  baseAmount: integer("base_amount").notNull(),
+  amount: integer("amount").notNull(),
+  status: text("status").notNull().default("Payable"),
+  paidAt: time("paid_at"),
+  createdAt: time("created_at").defaultNow().notNull(),
+}, (t) => [index("crm_commission_member").on(t.memberId)]);
+export const aiBriefs = pgTable("crm_ai_briefs", {
+  id: serial("id").primaryKey(),
+  leadId: integer("lead_id").notNull().unique().references(() => leads.id, { onDelete: "cascade" }),
+  score: integer("score").notNull().default(0),
+  temperature: text("temperature").notNull().default("Cold"),
+  summary: text("summary").notNull().default(""),
+  nextAction: text("next_action").notNull().default(""),
+  draftMessage: text("draft_message").notNull().default(""),
+  source: text("source").notNull().default("rules"),
+  updatedAt: time("updated_at").defaultNow().notNull(),
+});

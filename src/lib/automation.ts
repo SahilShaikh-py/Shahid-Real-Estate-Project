@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { activities, leads, members, properties, settings } from "@/db/schema";
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ne } from "drizzle-orm";
 import { getBusiness, linkClientForLead, nextOwner } from "./business";
 import { DAY, due, matches, money, type Lead } from "./model";
 import { ensureWorkspace } from "./workspace";
@@ -276,6 +276,33 @@ export async function capture(input: {
     area: input.area,
     demo: input.demo,
   });
+  // A repeat enquiry from the same person must not open a second pipeline card.
+  if (master?.id) {
+    const [open] = await db
+      .select()
+      .from(leads)
+      .where(and(eq(leads.clientId, master.id), ne(leads.stage, "Deal closed"), gte(leads.createdAt, new Date(Date.now() - 30 * DAY).toISOString())))
+      .orderBy(desc(leads.createdAt))
+      .limit(1);
+    if (open) {
+      const stamp = new Date().toISOString();
+      const [dup] = await db
+        .select({ id: activities.id })
+        .from(activities)
+        .where(and(eq(activities.leadId, open.id), eq(activities.externalId, `repeat:${input.externalId}`)))
+        .limit(1);
+      if (!dup) {
+        await db.update(leads).set({ unread: true, lastInboundAt: stamp }).where(eq(leads.id, open.id));
+        await db.insert(activities).values({
+          leadId: open.id,
+          kind: "event",
+          externalId: `repeat:${input.externalId}`,
+          body: `Repeat enquiry from ${input.source}. Merged into this lead instead of creating a duplicate.`,
+        });
+      }
+      return null;
+    }
+  }
   const [lead] = await db
     .insert(leads)
     .values({

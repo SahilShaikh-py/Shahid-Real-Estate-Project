@@ -9,6 +9,7 @@ import {
   properties,
   settings,
   visits,
+  quotations,
 } from "@/db/schema";
 import { privateAccessEnabled, resolveViewer } from "@/lib/access";
 import {
@@ -225,7 +226,16 @@ export async function POST(req: NextRequest) {
     } else if (action === "lead.stage") {
       const l = await findLead(p.id);
       demand(STAGES.includes(p.stage), "Choose an available pipeline stage.");
-      if (p.stage === "Deal closed") allow("closeDeals", "Close deals");
+      if (p.stage === "Deal closed") {
+        allow("closeDeals", "Close deals");
+        // A deal is only closed against an accepted commercial: quotation accepted, invoiced or paid.
+        if (!perms.manageAccess) {
+          const won = l.clientId
+            ? await db.select({ id: quotations.id }).from(quotations).where(and(eq(quotations.clientId, l.clientId), inArray(quotations.status, ["Accepted", "Invoiced", "Paid"]))).limit(1)
+            : [];
+          demand(won.length, "Accept a quotation for this client before closing the deal.");
+        }
+      }
       await db.update(leads).set({ stage: p.stage }).where(eq(leads.id, l.id));
       await db.insert(activities).values({
         leadId: l.id,

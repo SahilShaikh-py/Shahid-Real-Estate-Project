@@ -142,6 +142,7 @@ export function Automations() {
           </section>
         ))}
       </div>
+      <WorkflowEngine admin={admin} />
       <section className="panel tester">
         <PanelHead
           title="Workflow tester"
@@ -590,5 +591,71 @@ export function Settings() {
         </div>
       </form>
     </div>
+  );
+}
+
+const WORKFLOW_INFO: [string, string][] = [
+  ["Quotation expiry", "Draft or shared quotes past their validity date become Expired."],
+  ["Invoice draft task", "An accepted quotation creates a high-priority task to raise the invoice."],
+  ["Payment reminders", "Invoices unpaid after 7 and 15 days create a collection task and a WhatsApp reminder."],
+  ["Deal close & commission", "A fully paid invoice closes the lead’s deal and computes partner commission from the builder agreement."],
+  ["Loan document reminders", "Loan cases with missing documents create a task and ask the client for the missing list every 3 days."],
+  ["First-response SLA", "A new lead with no response after 30 minutes creates an urgent task for its owner."],
+  ["Cold-lead reactivation", "Leads silent for 7+ days get a weekly reactivation task."],
+  ["Lead scoring", "Every open lead is scored 0-100 (Hot / Warm / Cold) with a recommended next step."],
+  ["Weekly report", "A weekly owner brief of leads, collections, overdue work and payable commission."],
+];
+function WorkflowEngine({ admin }: { admin: boolean }) {
+  const { data, act, busy } = useCRM();
+  const log = data.operations.automationLog;
+  const report = log.find((l) => l.rule === "weekly-report" && l.detail);
+  const count = (rule: string) => log.filter((l) => l.rule === rule).length;
+  const keyOf: Record<string, string> = {
+    "Invoice draft task": "invoice-draft", "Payment reminders": "payment-reminder", "Deal close & commission": "deal-close",
+    "Loan document reminders": "loan-documents", "First-response SLA": "first-response", "Cold-lead reactivation": "cold-lead", "Weekly report": "weekly-report",
+  };
+  return (
+    <>
+      <div className="section-label">
+        <h2>Business workflow engine</h2>
+        <span>Runs automatically every 10 minutes while the server is up, and daily through the cron job</span>
+      </div>
+      <section className="panel">
+        <PanelHead title="Rules" subtitle="Every rule is idempotent: it acts once per record, so reruns never duplicate tasks or messages." />
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead><tr><th>Rule</th><th>What it does</th><th>Recent actions</th></tr></thead>
+            <tbody>
+              {WORKFLOW_INFO.map(([name, text]) => (
+                <tr key={name}><td><b>{name}</b></td><td>{text}</td><td>{keyOf[name] ? count(keyOf[name]) : "—"}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {admin && (
+          <div className="form-actions">
+            <button className="btn primary" disabled={busy} onClick={() => act("workflow.run", {})}>Run all workflows now</button>
+            <button className="btn secondary" disabled={busy} onClick={() => act("report.weekly", {})}>Generate weekly report</button>
+          </div>
+        )}
+        {report && (
+          <div className="ai-body">
+            <p><b>Latest weekly report</b> · {new Date(report.createdAt).toLocaleDateString("en-IN")}</p>
+            <p style={{ whiteSpace: "pre-wrap" }}>{report.detail}</p>
+          </div>
+        )}
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead><tr><th>When</th><th>Rule</th><th>Detail</th><th>Status</th></tr></thead>
+            <tbody>
+              {log.filter((l) => l.rule !== "weekly-report").slice(0, 12).map((l) => (
+                <tr key={l.id}><td>{new Date(l.createdAt).toLocaleString("en-IN")}</td><td>{l.rule}</td><td>{l.detail}</td><td>{l.status}</td></tr>
+              ))}
+              {log.length === 0 && <tr><td colSpan={4}>No automated actions yet. Use “Run all workflows now”.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
   );
 }

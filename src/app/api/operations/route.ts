@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { receipts, partnerAgreements, audit, clients, integrations, leads, members, partnerProfiles, quotationItems, quotations, reraProjects, tasks, worksheetDeliveries, worksheets } from "@/db/schema";
+import { commissions, receipts, partnerAgreements, audit, clients, integrations, leads, members, partnerProfiles, quotationItems, quotations, reraProjects, tasks, worksheetDeliveries, worksheets } from "@/db/schema";
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import { capture } from "@/lib/automation";
@@ -10,6 +10,7 @@ import { fetchConfiguredFeed, sampleProjects, upsertProjects } from "@/lib/rera"
 import { buildWorksheet } from "@/lib/worksheet";
 import { sendWorksheetToMember } from "@/lib/member-whatsapp";
 import { loadWorkspace } from "@/lib/workspace";
+import { generateBrief, invoiceDrafts, runWorkflows, settleQuotation, weeklyReport } from "@/lib/workflow";
 import { AGREEMENT_STATUSES, RECEIPT_METHODS, MAHARASHTRA_LOCATIONS, QUOTATION_STATUSES, TASK_CATEGORIES, TASK_STATUSES, VERTICALS } from "@/lib/operations-model";
 import { loanProfiles, lenders, properties, visits, loanApplications } from "@/db/schema";
 
@@ -55,6 +56,7 @@ export async function POST(req:NextRequest) {
       const invoiceNumber=p.status==="Invoiced"?`EST-INV-${Date.now().toString(36).toUpperCase().slice(-7)}`:quote.invoiceNumber;
       await db.update(quotations).set({status:p.status,invoiceNumber,updatedAt:new Date().toISOString()}).where(eq(quotations.id,quote.id));
       await log("Quotation status updated",`${quote.reference} changed from ${quote.status} to ${p.status}.`);message=`Quotation ${p.status.toLowerCase()}`;
+      if(p.status==="Accepted"){try{await invoiceDrafts();message="Quotation accepted — an invoice task was created";}catch{message="Quotation accepted — the invoice task will be created on the next workflow run";}}
     } else if(action==="quotation.modify") {
       ctx.allow("manageBilling");const [quote]=await db.select().from(quotations).where(eq(quotations.id,numberInput(p.id,"Quotation",1)));
       requireCondition(quote,"Quotation not found.",404);await ctx.client(quote.clientId);
@@ -81,6 +83,7 @@ export async function POST(req:NextRequest) {
       const [row]=await db.insert(receipts).values({receiptNumber,quotationId:quote.id,clientId:quote.clientId,amount,method,reference:clean(p.reference,120),note:clean(p.note,500),createdById:ctx.user.id}).returning();id=row.id;
       if((paid?.total||0)+amount>=quote.grandTotal)await db.update(quotations).set({status:"Paid",updatedAt:new Date().toISOString()}).where(eq(quotations.id,quote.id));
       await log("Receipt issued",`${receiptNumber} for ${quote.invoiceNumber||quote.reference}.`);message=`Receipt ${receiptNumber} issued`;
+      if((paid?.total||0)+amount>=quote.grandTotal){await settleQuotation(quote.id);message=`Receipt ${receiptNumber} issued — invoice paid, deal closed and commission calculated`;}
     } else if(action==="agreement.save"||action==="agreement.delete") {
       ctx.allow("managePartnerProfile");
       if(action==="agreement.delete") {
@@ -99,6 +102,24 @@ export async function POST(req:NextRequest) {
         else{const [row]=await db.insert(partnerAgreements).values({...values,createdById:ctx.user.id}).returning();id=row.id;}
         await log("Partner agreement saved",`${developerName}: ${commissionBps/100}% commission.`);message="Builder agreement saved";
       }
+    } else if(action==="ai.brief") {
+      const [lead]=await db.select().from(leads).where(eq(leads.id,numberInput(p.leadId,"Lead",1)));
+      requireCondition(lead,"Lead not found.",404);
+      if(lead.clientId)await ctx.client(lead.clientId);else requireCondition(ctx.p.viewAllClients||lead.memberId===ctx.user.id,"This lead is outside your scope.",403);
+      const brief=await generateBrief(lead.id,true);id=lead.id;
+      message=brief?.source==="claude"?"AI brief generated with Claude":"Brief refreshed (rule-based — add ANTHROPIC_API_KEY for Claude)";
+    } else if(action==="workflow.run") {
+      ctx.allow("manageSettings");const result=await runWorkflows();
+      const total=Object.values(result).filter(v=>v>0).reduce((n,v)=>n+v,0);
+      await log("Workflow engine run",`${total} automated actions: ${Object.entries(result).map(([k,v])=>`${k} ${v}`).join(", ")}.`);message=`Workflow engine ran — ${total} automated actions`;
+    } else if(action==="report.weekly") {
+      ctx.allow("manageSettings");const text=await weeklyReport(true);message=text?"Weekly report generated":"Report already generated";
+    } else if(action==="commission.pay") {
+      ctx.allow("managePartnerProfile");requireCondition(ctx.p.viewAllClients,"Only an administrator can mark commissions paid.",403);
+      const [row]=await db.select().from(commissions).where(eq(commissions.id,numberInput(p.id,"Commission",1)));
+      requireCondition(row,"Commission not found.",404);requireCondition(row.status==="Payable","This commission is already settled.");
+      await db.update(commissions).set({status:"Paid",paidAt:new Date().toISOString()}).where(eq(commissions.id,row.id));
+      await log("Commission paid",`Commission #${row.id} marked paid.`);message="Commission marked paid";
     } else if(action==="task.create") {
       ctx.allow("manageTasks");const title=clean(p.title,180);requireCondition(title.length>2,"Enter a task title.");
       requireCondition(TASK_CATEGORIES.includes(p.category),"Choose a task category.");

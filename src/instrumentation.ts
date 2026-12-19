@@ -6,6 +6,7 @@ export async function register() {
     return;
   const global = globalThis as typeof globalThis & {
     estateflowWorker?: ReturnType<typeof setInterval>;
+    estateflowTicks?: number;
   };
   if (global.estateflowWorker) return;
   let running = false;
@@ -15,6 +16,12 @@ export async function register() {
     try {
       const { runFollowups } = await import("@/lib/automation");
       await runFollowups();
+      // Business workflows are heavier, so run them every 10th tick (about every 10 minutes).
+      global.estateflowTicks = (global.estateflowTicks || 0) + 1;
+      if (global.estateflowTicks % 10 === 1) {
+        const { runWorkflows } = await import("@/lib/workflow");
+        await runWorkflows();
+      }
     } catch {
       console.warn(
         "EstateFlow: follow-up worker will retry on its next interval.",

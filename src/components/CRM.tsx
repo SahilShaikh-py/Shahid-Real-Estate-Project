@@ -133,7 +133,7 @@ export default function CRM({ initial }: { initial: Workspace }) {
       try {
         const endpoint = /^(loan\.|lender\.|document\.)/.test(action)
           ? "/api/finance"
-          : /^(quotation\.|invoice\.|receipt\.|agreement\.|partner\.|task\.|worksheet\.|rera\.|member\.whatsapp)/.test(action)
+          : /^(quotation\.|invoice\.|receipt\.|agreement\.|partner\.|task\.|worksheet\.|rera\.|member\.whatsapp|ai\.|workflow\.|report\.|commission\.)/.test(action)
             ? "/api/operations"
             : "/api/workspace";
         const res = await fetch(

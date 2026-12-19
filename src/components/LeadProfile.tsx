@@ -173,6 +173,7 @@ export default function LeadProfile({ id }: { id: number }) {
             </button>
           </div>
         </section>
+        <AiPanel leadId={lead.id} />
         <div className="tabs drawer-tabs">
           {["Overview", "Matches", "Activity"].map((t) => (
             <button
@@ -445,5 +446,42 @@ export default function LeadProfile({ id }: { id: number }) {
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** Score, summary, next step and a draft message for this lead. Rule-based by default; Claude rewrites it on request. */
+function AiPanel({ leadId }: { leadId: number }) {
+  const { data, act, busy, notify } = useCRM();
+  const brief = data.operations.aiBriefs.find((b) => b.leadId === leadId);
+  const tone = brief?.temperature === "Hot" ? "green" : brief?.temperature === "Warm" ? "amber" : "";
+  return (
+    <section className="panel ai-panel">
+      <div className="panel-head">
+        <div>
+          <h2>AI assistant {brief && <span className={`soft-badge ${tone}`}>{brief.temperature} · {brief.score}/100</span>}</h2>
+          <p>{brief ? (brief.source === "claude" ? "Written by Claude from this lead’s history" : "Rule-based insight. Generate with AI for a richer brief.") : "No brief yet."}</p>
+        </div>
+        <button className="btn secondary mini-btn" disabled={busy} onClick={() => act("ai.brief", { leadId })}>
+          {brief ? "Refresh with AI" : "Generate brief"}
+        </button>
+      </div>
+      {brief && (
+        <div className="ai-body">
+          <p>{brief.summary}</p>
+          <p><b>Next step:</b> {brief.nextAction}</p>
+          <label className="field">Suggested WhatsApp message
+            <textarea rows={3} readOnly value={brief.draftMessage} />
+          </label>
+          <button
+            className="btn secondary mini-btn"
+            onClick={async () => {
+              try { await navigator.clipboard.writeText(brief.draftMessage); notify("Message copied"); } catch { notify("Select and copy the message."); }
+            }}
+          >
+            Copy message
+          </button>
+        </div>
+      )}
+    </section>
   );
 }
